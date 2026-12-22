@@ -20,6 +20,7 @@ import {
 import { resolveStreams, toStremioStream } from './lib/streams.mjs';
 import { resolveSubtitles } from './lib/subtitles.mjs';
 import { healthStats } from './lib/health.mjs';
+import { getTorrentProviderSummary } from './lib/torrent-providers.mjs';
 import {
   getAutoRefreshStatus,
   refreshNow,
@@ -64,7 +65,7 @@ app.get('/manifest.json', (req, res) => {
   const base = addonBase(req);
   const manifest = {
     id: 'org.appjet.arabic-series',
-    version: '1.2.0',
+    version: '1.3.0',
     name: 'المسلسلات العربية والخليجية',
     description:
       'مكتبة كبيرة من المسلسلات العربية والخليجية: سعودي، كويتي، إماراتي، مصري، سوري، لبناني وغيرها. تصنيفات حسب الدولة والنوع وسنة الإنتاج والشهرة، بحث بالعربية والإنجليزية، وروابط بث تعمل مع ترجمة عربية عند توفرها.',
@@ -193,6 +194,7 @@ app.get('/health', (req, res) => {
     episodes: totalEpisodes(),
     catalogs: catalogs.length,
     providers: ['dailymotion', 'youtube', 'internetarchive'],
+    torrentProviders: getTorrentProviderSummary(),
     autoRefreshEnabled: getAutoRefreshStatus().enabled,
   });
 });
@@ -220,10 +222,16 @@ app.get('/api/config', (req, res) => {
         { id: 'internetarchive', name: 'Internet Archive', type: 'MP4' },
       ],
       livenessChecks: true,
+      torrent: getTorrentProviderSummary(),
       autoRefresh: getAutoRefreshStatus(),
       health: healthStats(),
     },
   });
+});
+
+app.get('/api/torrent/providers', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(getTorrentProviderSummary());
 });
 
 app.get(
