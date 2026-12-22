@@ -61,7 +61,7 @@ app.get('/manifest.json', (req, res) => {
     description:
       'مكتبة كبيرة من المسلسلات العربية والخليجية: سعودي، كويتي، إماراتي، مصري، سوري، لبناني وغيرها. تصنيفات حسب الدولة والنوع وسنة الإنتاج والشهرة، بحث بالعربية والإنجليزية، وروابط بث تعمل مع ترجمة عربية عند توفرها.',
     logo: `${base}/logo.png`,
-    backgroundImage: `${base}/background.png`,
+    backgroundImage: `${base}/background.jpg`,
     types: ['series'],
     idPrefixes: ['tt'],
     resources: ['catalog', 'meta', 'stream', 'subtitles'],
