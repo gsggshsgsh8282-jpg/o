@@ -43,37 +43,58 @@ SELECT ?item ?imdb ?iso ?date ?arLabel ?enLabel ?arDesc ?sitelinks WHERE {
 }
 LIMIT 2500`;
 
-  if (process.env.BUILD_OFFLINE === '1') {
-    const cached = JSON.parse(await fs.readFile(WIKIDATA_CACHE, 'utf8'));
+  let cached = null;
+  try {
+    const parsed = JSON.parse(await fs.readFile(WIKIDATA_CACHE, 'utf8'));
+    if (Array.isArray(parsed) && parsed.length) cached = parsed;
+  } catch {
+    cached = null;
+  }
+  if (process.env.BUILD_OFFLINE === '1' || (cached && process.env.BUILD_REFRESH_WIKIDATA !== '1')) {
+    if (!cached) throw new Error('No cached wikidata rows for offline build');
     log(`using cached wikidata rows (${cached.length})`);
     return cached;
   }
 
-  const res = await fetch('https://query.wikidata.org/sparql', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/sparql-results+json',
-      'User-Agent': 'AppJet-Arabic-Series-Addon/1.0 (library build)',
-    },
-    body: new URLSearchParams({ query }),
-    signal: AbortSignal.timeout(120000),
-  });
-  if (!res.ok) throw new Error(`Wikidata HTTP ${res.status}`);
-  const json = await res.json();
-  const rows = (json?.results?.bindings || []).map((b) => ({
-    imdb: b.imdb?.value,
-    iso: b.iso?.value,
-    date: b.date?.value || '',
-    arLabel: b.arLabel?.value || '',
-    enLabel: b.enLabel?.value || '',
-    arDesc: b.arDesc?.value || '',
-    sitelinks: Number(b.sitelinks?.value) || 0,
-    item: b.item?.value || '',
-  }));
-  log(`wikidata rows: ${rows.length}`);
-  if (rows.length) await fs.writeFile(WIKIDATA_CACHE, JSON.stringify(rows, null, 1));
-  return rows;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch('https://query.wikidata.org/sparql', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/sparql-results+json',
+          'User-Agent': 'AppJet-Arabic-Series-Addon/1.0 (library build)',
+        },
+        body: new URLSearchParams({ query }),
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!res.ok) throw new Error(`Wikidata HTTP ${res.status}`);
+      const json = await res.json();
+      const rows = (json?.results?.bindings || []).map((b) => ({
+        imdb: b.imdb?.value,
+        iso: b.iso?.value,
+        date: b.date?.value || '',
+        arLabel: b.arLabel?.value || '',
+        enLabel: b.enLabel?.value || '',
+        arDesc: b.arDesc?.value || '',
+        sitelinks: Number(b.sitelinks?.value) || 0,
+        item: b.item?.value || '',
+      }));
+      log(`wikidata rows: ${rows.length}`);
+      if (rows.length) await fs.writeFile(WIKIDATA_CACHE, JSON.stringify(rows, null, 1));
+      return rows;
+    } catch (err) {
+      lastErr = err;
+      log(`wikidata attempt ${attempt} failed: ${err.message}`);
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+  }
+  if (cached) {
+    log(`falling back to cached wikidata rows (${cached.length})`);
+    return cached;
+  }
+  throw lastErr;
 }
 
 function groupRows(rows) {
