@@ -63,7 +63,7 @@ const fixtureServer = http.createServer((req, res) => {
   res.writeHead(404);
   res.end('not found');
 });
-await new Promise((resolve) => fixtureServer.listen(FIXTURE_PORT, '127.0.0.1', resolve));
+await new Promise((resolve) => fixtureServer.listen(FIXTURE_PORT, '0.0.0.0', resolve));
 
 const fixtureProviders = [
   {
