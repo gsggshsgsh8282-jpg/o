@@ -484,6 +484,7 @@ main { width: min(1280px, 100%); margin: 0 auto; padding: 0 clamp(14px, 4vw, 48p
 .vbadge { font-size: 0.72rem; padding: 2px 9px; border-radius: 999px; }
 .vbadge.ok { background: rgba(34, 197, 94, 0.15); color: #86efac; }
 .vbadge.maybe { background: rgba(251, 191, 36, 0.15); color: #fcd34d; }
+.vbadge.official { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
 .stream-title { margin: 0; font-size: 0.95rem; font-weight: 700; overflow-wrap: anywhere; }
 .stream-desc { margin: 2px 0 0; color: var(--muted); font-size: 0.81rem; }
 .stream-actions { display: flex; gap: 8px; flex-wrap: wrap; }
