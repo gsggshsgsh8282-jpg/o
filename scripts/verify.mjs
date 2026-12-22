@@ -145,6 +145,13 @@ try {
   const meta = metaRes.meta;
   check('meta returns episode list', Array.isArray(meta?.videos) && meta.videos.length > 0, String(meta?.videos?.length));
   check('meta has Arabic description and poster', !!meta?.poster && typeof meta?.description === 'string' && meta.description.length > 10);
+  const episodesToTest = (meta.videos || []).slice(0, 3);
+  check(
+    'metadata episode IDs match Stremio series:season:episode IDs exactly',
+    episodesToTest.length >= 3 &&
+      episodesToTest.every((v) => v.id === `${meta.id}:${v.season}:${v.episode}`),
+    JSON.stringify(episodesToTest.map((v) => v.id))
+  );
 
   const { body: streamRes } = await getJson(`${BASE}/stream/series/tt1999065:1:1.json`, 45000);
   const streams = streamRes.streams || [];
@@ -154,6 +161,28 @@ try {
   const torrentStreams = streams.filter((s) => s.infoHash);
   check('stream endpoint returns torrent sources from multiple providers', torrentStreams.length >= 5 && new Set(torrentStreams.map((s) => s.name)).size >= 2, JSON.stringify(torrentStreams.slice(0, 3)));
   check('torrent streams include infoHash and fileIdx', torrentStreams.every((s) => /^[a-f0-9]{40}$/i.test(s.infoHash || '') && Number.isInteger(s.fileIdx) && s.fileIdx >= 0), JSON.stringify(torrentStreams.slice(0, 2)));
+
+  for (const video of episodesToTest) {
+    const epUrl = `${BASE}/stream/series/${encodeURIComponent(video.id)}.json`;
+    const epResult = await getJson(epUrl, 15000);
+    const epStreams = epResult.body?.streams || [];
+    check(
+      `Stremio episode ${video.id} returns valid stream objects`,
+      epResult.status === 200 &&
+        Array.isArray(epResult.body?.streams) &&
+        epStreams.length > 0 &&
+        epStreams.every(
+          (s) =>
+            s &&
+            typeof s.name === 'string' &&
+            typeof s.title === 'string' &&
+            ((typeof s.url === 'string' && /^https?:\/\//i.test(s.url)) ||
+              (typeof s.ytId === 'string' && s.ytId.length > 0) ||
+              /^[a-f0-9]{40}$/i.test(s.infoHash || ''))
+        ),
+      JSON.stringify(epResult.body).slice(0, 300)
+    );
+  }
 
   const { body: apiStreams } = await getJson(`${BASE}/api/streams/tt1999065/1/1`, 45000);
   const torrentApiStreams = (apiStreams.streams || []).filter((s) => s.sourceType === 'torrent');

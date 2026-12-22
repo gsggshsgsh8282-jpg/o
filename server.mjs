@@ -145,11 +145,18 @@ app.get(
 /* ---------------------------------------------------------- Stremio: stream */
 
 function parseEpisodeId(raw) {
-  const [id, s, e] = decodeURIComponent(raw).split(':');
+  let decoded = String(raw || '');
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    /* keep raw path segment if it contains a stray percent sign */
+  }
+  const parts = decoded.split(':');
+  const id = String(parts[0] || '').trim();
   return {
     id,
-    season: Math.max(1, parseInt(s, 10) || 1),
-    episode: Math.max(1, parseInt(e, 10) || 1),
+    season: Math.max(1, parseInt(parts[1], 10) || 1),
+    episode: Math.max(1, parseInt(parts[2], 10) || 1),
   };
 }
 
@@ -158,15 +165,23 @@ app.get(
   wrap(async (req, res) => {
     const { id, season, episode } = parseEpisodeId(req.params[0]);
     const item = getItem(id);
-    if (!item) {
-      res.json({ streams: [], cacheMaxAge: 600 });
+    if (!item || !/^tt\d+$/.test(id)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ streams: [], cacheMaxAge: 0 });
       return;
     }
     trackItem(item.id);
     trackEpisode(item.id, season, episode);
     const streams = await resolveStreams(item, season, episode).catch(() => []);
+    const stremioStreams = streams.map(toStremioStream).filter(Boolean);
+    if (!stremioStreams.length) {
+      // Do not let Stremio cache a transient empty lookup; retry should refresh sources.
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ streams: [], cacheMaxAge: 0 });
+      return;
+    }
     res.setHeader('Cache-Control', 'public, max-age=120');
-    res.json({ streams: streams.map(toStremioStream), cacheMaxAge: 120 });
+    res.json({ streams: stremioStreams, cacheMaxAge: 120 });
   })
 );
 
