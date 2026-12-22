@@ -93,3 +93,25 @@ Only publicly accessible, playable media is returned. DRM-protected subscription
 ## License
 
 MIT
+
+## Torrent providers (authorized sources only)
+
+The addon ships no bundled torrent indexers or scraped torrent sites. The torrent layer activates only when the operator configures feeds they are authorized to query (for example a self-hosted catalogue, licensed distributor feed, or self-hosted Torznab endpoint).
+
+Set `TORRENT_PROVIDERS_JSON` to a JSON array of provider objects:
+
+```bash
+TORRENT_PROVIDERS_JSON='[{"id":"my-feed","name":"My Authorized Feed","type":"json","baseUrl":"https://feed.example/api","searchUrl":"https://feed.example/api/search?q={query}&s={season}&e={episode}","resultsPath":"results","ttlMs":600000,"maxResults":40,"priority":5},{"id":"my-torznab","name":"My Torznab","type":"torznab","baseUrl":"https://torznab.example","searchUrl":"https://torznab.example/api?t=search&q={query}","apiKeyEnv":"TORRENT_API_KEY","timeoutMs":8000}]'
+```
+
+Supported provider fields:
+
+- `type`: `json` or `torznab` (Torznab RSS with `torznab:attr` fields).
+- `searchUrl` with `{query}`, `{season}`, `{episode}` placeholders, or `baseUrl` plus `searchParam`/`seasonParam`/`episodeParam`.
+- `resultsPath` for JSON responses (defaults to common paths such as `results`, `items`, `torrents`, `data`).
+- `apiKeyEnv`, optional `apiKeyQuery` or `apiKeyHeader`/`apiKeyPrefix` for credentials stored in Settings → Environment variables (never commit keys).
+- `maxResults`, `timeoutMs`, `ttlMs`, `priority`, optional `headers`.
+- `TORRENT_ALLOW_INTERNAL=1` only when testing against a local fixture feed. By default private/internal hosts are blocked.
+- `AUTO_REFRESH=0` can disable the background refresh scheduler in tests.
+
+Torrent results are normalized into Stremio stream objects with `infoHash` and `fileIdx` so Stremio downloads and plays while downloading. The addon matches release names to series, season and episode, extracts 480p/720p/1080p/4K quality, file size, seeders/leechers, language and source type, validates trackers/magnet links, ranks by seeders then quality, and exposes provider status at `/api/torrent/providers`, `/api/config` (`streaming.torrent`) and `/health`. The player UI includes torrent source-type, provider and quality filters plus metadata badges and magnet links. Existing catalog and direct streaming providers remain unchanged.
