@@ -366,6 +366,8 @@ function renderStreams(streams) {
           <div class="stream-top">
             <span class="prov${isYT ? ' yt' : ''}">${esc(s.name)}</span>
             <span class="vbadge ${s.verified ? 'ok' : 'maybe'}">${s.verified ? 'مطابقة مؤكدة للعنوان والحلقة' : 'نتيجة عامة'}</span>
+            ${s.official ? '<span class="vbadge official">ناشر رسمي</span>' : ''}
+            ${s.duration ? `<span class="vbadge">${Math.round(s.duration / 60)} دقيقة</span>` : ''}
           </div>
           <p class="stream-title">${esc(s.title)}</p>
           ${s.description ? `<p class="stream-desc">${esc(s.description)}</p>` : ''}
@@ -383,13 +385,29 @@ function startPlayback(index) {
   if (!stream) return;
   state.activeStreamIndex = index;
   const frame = $('playerFrame');
-  if (stream.embedUrl) {
+  const direct = stream.directUrl || stream.url || '';
+  const isDirectMp4 = /\.(mp4|m4v|webm)(\?|$)/i.test(direct);
+  const isHls = /\.m3u8(\?|$)/i.test(direct);
+  if (stream.provider === 'internetarchive' && isDirectMp4) {
+    frame.innerHTML = `<video src="${esc(direct)}" controls autoplay playsinline></video>`;
+  } else if (isHls && window.Hls && window.Hls.isSupported()) {
+    frame.innerHTML = `<video id="hlsPlayer" controls autoplay playsinline></video>`;
+    const video = $('hlsPlayer');
+    const hls = new window.Hls({ enableWorker: true });
+    hls.loadSource(direct);
+    hls.attachMedia(video);
+    hls.on(window.Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        frame.innerHTML = `<div class="placeholder">تعذّر تشغيل البث المباشر هنا${stream.watchUrl ? `<br/><a class="btn small ghost" href="${esc(stream.watchUrl)}" target="_blank" rel="noopener">فتح المصدر</a>` : ''}</div>`;
+      }
+    });
+  } else if (stream.embedUrl) {
     const url = stream.embedUrl.includes('?') ? `${stream.embedUrl}&autoplay=1` : `${stream.embedUrl}?autoplay=1`;
     frame.innerHTML = `<iframe src="${esc(url)}" title="${esc(stream.title)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin"></iframe>`;
-  } else if (stream.url && /\.(mp4|m4v|webm)(\?|$)/i.test(stream.url)) {
-    frame.innerHTML = `<video src="${esc(stream.url)}" controls autoplay playsinline></video>`;
-  } else if (stream.url) {
-    frame.innerHTML = `<div class="placeholder">هذا المصدر يُشغَّل داخل تطبيق Stremio (بث مباشر HLS).<br/><a class="btn small ghost" href="${esc(stream.url)}" target="_blank" rel="noopener">فتح الرابط</a></div>`;
+  } else if (isDirectMp4) {
+    frame.innerHTML = `<video src="${esc(direct)}" controls autoplay playsinline></video>`;
+  } else if (direct) {
+    frame.innerHTML = `<div class="placeholder">هذا المصدر يُشغَّل داخل تطبيق Stremio.<br/><a class="btn small ghost" href="${esc(direct)}" target="_blank" rel="noopener">فتح الرابط</a></div>`;
   }
   document.querySelectorAll('.stream-card').forEach((card) => {
     card.classList.toggle('playing', Number(card.dataset.index) === index);
