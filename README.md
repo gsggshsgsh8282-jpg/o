@@ -15,7 +15,10 @@ A complete, functional Stremio addon specialized in Arabic and Gulf TV series. I
 
 ## Install in Stremio
 
-The addon lives at the URL printed below. Append `/manifest.json` to your app URL.
+The addon is deployed and ready to install:
+
+**https://q3kdjlt3c0.dev.ap-jt.com/manifest.json**
+
 
 1. Open Stremio (desktop, web at https://web.stremio.com, or mobile).
 2. Go to **Addons** and paste the addon URL into the search field, or paste the `stremio://` link into Stremio.
@@ -24,11 +27,15 @@ The addon lives at the URL printed below. Append `/manifest.json` to your app UR
 
 Install URL formats:
 
-- Addon URL: `https://YOUR-APP-URL/manifest.json`
-- Direct link: `stremio://YOUR-APP-URL/manifest.json`
-- Stremio Web: `https://web.stremio.com/#/addons?addon=https%3A%2F%2FYOUR-APP-URL%2Fmanifest.json`
+- Addon URL: `https://q3kdjlt3c0.dev.ap-jt.com/manifest.json`
+- Direct link: `stremio://q3kdjlt3c0.dev.ap-jt.com/manifest.json`
+- Stremio Web: `https://web.stremio.com/#/addons?addon=https%3A%2F%2Fq3kdjlt3c0.dev.ap-jt.com%2Fmanifest.json`
 
-The web UI at `/` shows the exact live URLs with one-click copy buttons, and lets you test playback before installing.
+The same commands work from the terminal: `npx stremio-addon-client` or simply paste the addon URL in Stremio's Add-ons search box.
+
+The web UI at https://q3kdjlt3c0.dev.ap-jt.com/ shows the exact live URLs with one-click copy buttons, and lets you test playback before installing.
+
+> **Subtitles note:** subtitle tracks are aggregated from the public OpenSubtitles v3 service and Arabic tracks are always listed first. A track is offered whenever that service has one for the episode; if an episode has none, the addon (and the web UI) says so and you can still use Stremio's built-in subtitle search or automatic translation.
 
 ## Local development
 
