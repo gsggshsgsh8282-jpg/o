@@ -1,0 +1,19 @@
+{
+  "name": "arabic-series-stremio-addon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node scripts/build-client.mjs",
+    "library": "node scripts/build-library.mjs",
+    "test": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
