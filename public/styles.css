@@ -563,3 +563,33 @@ main { width: min(1280px, 100%); margin: 0 auto; padding: 0 clamp(14px, 4vw, 48p
   .modal-poster { width: 96px; }
   .install-buttons .btn { flex-basis: 100%; }
 }
+
+/* torrent stream controls */
+.stream-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.stream-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+.stream-filter select {
+  background: #0d1729;
+  color: #e6eefb;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 0.8rem;
+}
+.torrent-hint { flex: 1 1 220px; }
+.prov.torrent { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+.stream-card.torrent { border-color: rgba(168, 85, 247, 0.35); }
+.vbadge.quality { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; font-weight: 800; }
+.vbadge.seeders { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.vbadge.peers { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+.vbadge.size, .vbadge.lang { background: rgba(59, 130, 246, 0.14); color: #93c5fd; }
+.torrent-placeholder .btn { margin-top: 8px; }

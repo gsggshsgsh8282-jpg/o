@@ -20,7 +20,27 @@ const state = {
   streams: [],
   activeStreamIndex: -1,
   requestSeq: 0,
+  streamFilters: { type: 'all', provider: 'all', quality: 'all' },
 };
+
+const QUALITY_ORDER = { '4K': 5, '1080p': 4, '720p': 3, '480p': 2, '360p': 1 };
+
+function loadStoredStreamFilters() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('arabic_stream_filters') || 'null');
+    if (saved && typeof saved === 'object') {
+      for (const key of ['type', 'provider', 'quality']) {
+        if (typeof saved[key] === 'string' && saved[key]) state.streamFilters[key] = saved[key];
+      }
+    }
+  } catch { /* storage unavailable */ }
+}
+
+function persistStreamFilters() {
+  try {
+    localStorage.setItem('arabic_stream_filters', JSON.stringify(state.streamFilters));
+  } catch { /* storage unavailable */ }
+}
 
 const COLLECTION_IDS = ['arabic_popular', 'featured', 'gulf', 'classic', 'modern'];
 const COUNTRY_IDS = ['saudi', 'kuwaiti', 'emirati', 'qatari', 'bahraini', 'omani', 'egyptian', 'syrian', 'lebanese', 'iraqi', 'jordanian', 'moroccan', 'tunisian', 'algerian', 'other_arab'];
@@ -348,36 +368,130 @@ async function playEpisode(season, episode) {
   }
 }
 
+function streamProviderGroup(s) {
+  if (s.sourceType === 'torrent') return s.providerName || s.provider || 'Torrent';
+  return s.provider || s.name || 'مباشر';
+}
+
+function renderStreamControls(streams) {
+  const box = $('streamControls');
+  if (!box) return;
+  if (!streams.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const hasTorrent = streams.some((s) => s.sourceType === 'torrent');
+  const hasDirect = streams.some((s) => s.sourceType !== 'torrent');
+  const f = state.streamFilters;
+  if (!f.type) f.type = 'all';
+  if (!hasTorrent && f.type === 'torrent') f.type = 'all';
+  if (!hasDirect && f.type === 'direct') f.type = 'all';
+  const providers = [...new Set(streams
+    .filter((s) => f.type === 'all' || (f.type === 'torrent') === (s.sourceType === 'torrent'))
+    .map(streamProviderGroup))];
+  if (f.provider !== 'all' && !providers.includes(f.provider)) f.provider = 'all';
+  const qualities = [...new Set(streams
+    .filter((s) => s.sourceType === 'torrent' && s.quality)
+    .map((s) => s.quality))].sort((a, b) => (QUALITY_ORDER[b] || 0) - (QUALITY_ORDER[a] || 0));
+  if (f.quality !== 'all' && !qualities.includes(f.quality)) f.quality = 'all';
+  const option = (value, label, current) =>
+    `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(label)}</option>`;
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <label class="stream-filter"><span>النوع</span><select id="streamTypeFilter">
+      ${option('all', 'الكل', f.type)}
+      ${hasDirect ? option('direct', 'بث مباشر', f.type) : ''}
+      ${hasTorrent ? option('torrent', 'Torrent', f.type) : ''}
+    </select></label>
+    <label class="stream-filter"><span>المصدر</span><select id="streamProviderFilter">
+      ${option('all', 'كل المصادر', f.provider)}
+      ${providers.map((p) => option(p, p, f.provider)).join('')}
+    </select></label>
+    <label class="stream-filter"><span>الجودة</span><select id="streamQualityFilter">
+      ${option('all', 'كل الجودات', f.quality)}
+      ${qualities.map((q) => option(q, q, f.quality)).join('')}
+    </select></label>
+    ${hasTorrent ? '<span class="muted small torrent-hint">مصادر Torrent تُشغَّل داخل Stremio أثناء التنزيل عبر infoHash.</span>' : ''}`;
+}
+
+function visibleStreams() {
+  const f = state.streamFilters;
+  return state.streams
+    .map((stream, index) => ({ stream, index }))
+    .filter(({ stream }) => {
+      const isTorrent = stream.sourceType === 'torrent';
+      if (f.type === 'direct' && isTorrent) return false;
+      if (f.type === 'torrent' && !isTorrent) return false;
+      if (f.provider !== 'all' && streamProviderGroup(stream) !== f.provider) return false;
+      if (f.quality !== 'all' && isTorrent && stream.quality !== f.quality) return false;
+      return true;
+    });
+}
+
 function renderStreams(streams) {
+  state.streams = streams;
   const frame = $('playerFrame');
   const list = $('streamList');
+  renderStreamControls(streams);
   if (!streams.length) {
     frame.innerHTML = '<div class="placeholder">لم نعثر على مصدر بث لهذه الحلقة حالياً<div class="muted small">جرّب حلقة أخرى أو موسماً آخر — المكتبة تُحدّث المصادر تلقائياً.</div></div>';
     list.innerHTML = '';
     return;
   }
+  const visible = visibleStreams();
+  if (!visible.length) {
+    frame.innerHTML = '<div class="placeholder">لا توجد مصادر مطابقة للفلاتر المختارة</div>';
+    list.innerHTML = '<div class="note">غيّر النوع أو المصدر أو الجودة لعرض مصادر أخرى.</div>';
+    return;
+  }
   frame.innerHTML = '<div class="placeholder">اختر مصدراً من القائمة أدناه لتشغيل الحلقة</div>';
-  list.innerHTML = streams.map((s, i) => {
+  list.innerHTML = visible.map(({ stream: s, index: i }) => {
     const isYT = s.provider === 'youtube';
+    const isTorrent = s.sourceType === 'torrent';
     const canEmbed = Boolean(s.embedUrl);
+    const torrentBadges = isTorrent ? [
+      s.quality ? `<span class="vbadge quality">${esc(s.quality)}</span>` : '',
+      s.sizeLabel ? `<span class="vbadge size">${esc(s.sizeLabel)}</span>` : '',
+      s.seeders != null ? `<span class="vbadge seeders">${esc(String(s.seeders))} بذرة</span>` : '',
+      s.leechers != null ? `<span class="vbadge peers">${esc(String(s.leechers))} peers</span>` : '',
+      s.language ? `<span class="vbadge lang">${esc(s.language)}</span>` : '',
+    ].filter(Boolean).join('') : '';
     return `
-      <div class="stream-card" data-index="${i}">
+      <div class="stream-card${isTorrent ? ' torrent' : ''}" data-index="${i}">
         <div class="stream-info">
           <div class="stream-top">
-            <span class="prov${isYT ? ' yt' : ''}">${esc(s.name)}</span>
-            <span class="vbadge ${s.verified ? 'ok' : 'maybe'}">${s.verified ? 'مطابقة مؤكدة للعنوان والحلقة' : 'نتيجة عامة'}</span>
+            <span class="prov${isYT ? ' yt' : isTorrent ? ' torrent' : ''}">${esc(s.name || streamProviderGroup(s))}</span>
+            <span class="vbadge ${s.verified ? 'ok' : 'maybe'}">${s.verified ? (isTorrent ? 'مطابقة السلسلة والحلقة' : 'مطابقة مؤكدة للعنوان والحلقة') : 'نتيجة عامة'}</span>
             ${s.official ? '<span class="vbadge official">ناشر رسمي</span>' : ''}
             ${s.duration ? `<span class="vbadge">${Math.round(s.duration / 60)} دقيقة</span>` : ''}
+            ${torrentBadges}
           </div>
           <p class="stream-title">${esc(s.title)}</p>
           ${s.description ? `<p class="stream-desc">${esc(s.description)}</p>` : ''}
         </div>
         <div class="stream-actions">
           ${canEmbed ? `<button type="button" class="btn small primary" data-play="${i}">▶ تشغيل هنا</button>` : ''}
+          ${isTorrent ? `<button type="button" class="btn small primary" data-copy-magnet="${i}">نسخ المغناطيس</button><a class="btn small ghost" href="${esc(s.magnetUrl || s.torrent?.magnet || '')}" rel="noopener">فتح Magnet</a>` : ''}
           ${s.watchUrl ? `<a class="btn small ghost" href="${esc(s.watchUrl)}" target="_blank" rel="noopener">فتح المصدر</a>` : ''}
         </div>
       </div>`;
   }).join('');
+}
+
+function copyMagnet(index) {
+  const stream = state.streams[index];
+  const text = stream?.magnetUrl || stream?.torrent?.magnet || '';
+  if (!text) {
+    toast('لا يتوفر رابط مغناطيس لهذا المصدر');
+    return;
+  }
+  const done = () => toast('تم نسخ رابط المغناطيس');
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    return;
+  }
+  fallbackCopy(text, done);
 }
 
 function startPlayback(index) {
@@ -385,6 +499,16 @@ function startPlayback(index) {
   if (!stream) return;
   state.activeStreamIndex = index;
   const frame = $('playerFrame');
+  if (stream.sourceType === 'torrent') {
+    const info = [stream.quality, stream.sizeLabel, stream.seeders != null ? `${stream.seeders} بذرة` : '']
+      .filter(Boolean)
+      .join(' • ');
+    frame.innerHTML = `<div class="placeholder torrent-placeholder"><b>مصدر Torrent جاهز للتشغيل داخل Stremio</b><br/><span class="muted small">${esc(info)} · تشغيل أثناء التنزيل عبر infoHash</span><br/><span class="muted small">${esc(stream.fileName || '')}</span><br/><a class="btn small ghost" href="${esc(stream.magnetUrl || stream.torrent?.magnet || '')}" rel="noopener">فتح Magnet</a></div>`;
+    document.querySelectorAll('.stream-card').forEach((card) => {
+      card.classList.toggle('playing', Number(card.dataset.index) === index);
+    });
+    return;
+  }
   const direct = stream.directUrl || stream.url || '';
   const isDirectMp4 = /\.(mp4|m4v|webm)(\?|$)/i.test(direct);
   const isHls = /\.m3u8(\?|$)/i.test(direct);
@@ -499,6 +623,11 @@ function bindEvents() {
       playEpisode(state.season, Number(ep.dataset.episode));
       return;
     }
+    const copyMagnetBtn = event.target.closest('[data-copy-magnet]');
+    if (copyMagnetBtn) {
+      copyMagnet(Number(copyMagnetBtn.dataset.copyMagnet));
+      return;
+    }
     const play = event.target.closest('[data-play]');
     if (play) startPlayback(Number(play.dataset.play));
   });
@@ -517,6 +646,23 @@ function bindEvents() {
     if (state.meta) renderEpisodes(state.meta.videos || []);
   });
 
+  $('streamControls').addEventListener('change', (event) => {
+    const target = event.target;
+    if (target.id === 'streamTypeFilter') {
+      state.streamFilters.type = target.value;
+      state.streamFilters.provider = 'all';
+      state.streamFilters.quality = 'all';
+    } else if (target.id === 'streamProviderFilter') {
+      state.streamFilters.provider = target.value;
+    } else if (target.id === 'streamQualityFilter') {
+      state.streamFilters.quality = target.value;
+    } else {
+      return;
+    }
+    persistStreamFilters();
+    renderStreams(state.streams);
+  });
+
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !$('modal').classList.contains('hidden')) closeModal();
   });
@@ -525,6 +671,7 @@ function bindEvents() {
 /* ---------------------------------------------------------------------- init */
 
 async function init() {
+  loadStoredStreamFilters();
   bindEvents();
   try {
     const config = await api('/api/config');
