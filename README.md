@@ -8,7 +8,8 @@ A complete, functional Stremio addon specialized in Arabic and Gulf TV series. I
 - **Rich catalogs** — by country (Saudi, Kuwaiti, Emirati, Gulf, Egyptian, Syrian, Lebanese, Maghreb, …), by genre (drama, comedy, action, crime, history, …), by release year (classics through modern), by popularity, plus a dedicated search catalog.
 - **Arabic metadata** — Arabic titles, posters, backgrounds, Arabic descriptions, ratings and release dates; full episode lists per season.
 - **Arabic + English search** — normalized Arabic matching (ignores diacritics, alef/hamza variants) and English/original title matching.
-- **Real streaming** — resolves live sources for the selected episode from Dailymotion (direct signed HLS) and YouTube (watchable in Stremio), ranked and scored against the series title, season and episode number.
+- **Real streaming** — resolves live sources for the selected episode from Dailymotion (signed HLS/MP4), YouTube (`ytId`, playable in Stremio) and Internet Archive (direct MP4), ranked and scored against the series title, part/season and episode number. Every returned URL is health-probed for liveness before it is offered, and each source carries Stremio `behaviorHints` (`bingeGroup`, `filename`) so playback stays linked to the right episode.
+- **Always fresh** — metadata and source caches refresh automatically on a background schedule, re-warming recently viewed series and episodes so new episodes and newly uploaded sources appear without redeploying. A manual `POST /api/refresh` is also available.
 - **Arabic subtitles** — Arabic-first subtitle tracks from OpenSubtitles v3 whenever available, with other languages listed after.
 - **Web interface** — RTL Arabic UI to browse catalogs, filter, search, open a series, pick a season/episode, play in-browser, copy the install URL, and copy subtitle links.
 - **Stremio protocol** — `/manifest.json`, `/catalog/series/{id}.json`, `/meta/series/{id}.json`, `/stream/series/{id}:{s}:{e}.json`, `/subtitles/series/{id}:{s}:{e}.json`.
@@ -44,7 +45,7 @@ Requires Node.js 20+.
 ```bash
 npm install
 npm run build      # validates the client assets and stamps build-info.json
-npm test           # starts the server on a scratch port and runs 21 protocol checks
+npm test           # starts the server on a scratch port and runs 25 protocol checks
 npm start          # http://0.0.0.0:3000
 ```
 
@@ -63,9 +64,11 @@ The build script writes `data/library.json`. Curated Arabic synopses for iconic 
 server.mjs              Express server: Stremio protocol, REST API, static UI
 lib/arabic.mjs          Arabic normalization, title matching, episode-number parsing
 lib/genres.mjs          Genre + country taxonomy
-lib/providers.mjs       Keyless clients: Cinemeta, Dailymotion, YouTube, OpenSubtitles v3
+lib/providers.mjs       Keyless clients: Cinemeta, Dailymotion, YouTube, Internet Archive, OpenSubtitles v3
+lib/health.mjs          Liveness probes for HLS, direct MP4 and YouTube streams
 lib/library.mjs         In-memory index, catalogs, search, Stremio meta builder
-lib/streams.mjs         Episode stream resolution and ranking
+lib/streams.mjs         Episode stream resolution, verification and ranking
+lib/refresh.mjs         Background metadata/source refresh scheduler
 lib/subtitles.mjs       Arabic-first subtitle aggregation
 scripts/build-library.mjs  Wikidata + Cinemeta library builder
 scripts/build-client.mjs   Build validation
@@ -79,9 +82,12 @@ data/library.json       Generated library (249 series, 9,421 episodes)
 All integrations are keyless and require no accounts:
 
 - **Cinemeta** (`v3-cinemeta.strem.io`) — metadata, posters, ratings, episode lists.
-- **Dailymotion** — episode search and signed HLS playback URLs.
-- **YouTube** — episode search and `ytId` streams rendered by Stremio.
+- **Dailymotion** — episode search and signed HLS/MP4 playback URLs.
+- **YouTube** — episode search and `ytId` streams rendered by Stremio, verified through oEmbed.
+- **Internet Archive** (`archive.org`) — public-domain/uploaded Arabic series episodes as direct MP4 files.
 - **OpenSubtitles v3** (`opensubtitles-v3.strem.io`) — subtitle tracks, Arabic prioritized.
+
+Only publicly accessible, playable media is returned. DRM-protected subscription platforms (Shahid, Netflix, OSN, etc.) are intentionally not listed because they cannot play inside Stremio without credentials/DRM.
 - **Wikidata** — reference metadata used at library build time only.
 
 ## License
