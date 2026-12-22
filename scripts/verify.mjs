@@ -83,15 +83,21 @@ try {
   const { body: streamRes } = await getJson(`${BASE}/stream/series/tt1999065:1:1.json`, 45000);
   const streams = streamRes.streams || [];
   check('stream endpoint returns playable sources', streams.length > 0, JSON.stringify(streamRes).slice(0, 300));
-  check('streams have a resolvable target', streams.some((s) => s.ytId || /^https?:\/\//.test(s.url || '')), JSON.stringify(streams.slice(0, 2)));
+  check('every stream has a resolvable target', streams.every((s) => s.ytId || /^https?:\/\//.test(s.url || '')), JSON.stringify(streams.slice(0, 2)));
+  check('streams are linked to the requested season/episode', streams.every((s) => s.behaviorHints?.bingeGroup?.endsWith('-s1')), JSON.stringify(streams.slice(0, 2)));
 
   const { body: subsRes } = await getJson(`${BASE}/subtitles/series/tt1999065:1:1.json`, 30000);
   check('subtitles endpoint answers with a list', Array.isArray(subsRes.subtitles), JSON.stringify(subsRes).slice(0, 200));
   const arabicFirst = subsRes.subtitles?.slice(0, 3).every((s) => s.lang === 'ara') ?? true;
   check('Arabic subtitles are prioritised', arabicFirst, JSON.stringify(subsRes.subtitles?.slice(0, 3)));
 
+  const { body: refreshStatus } = await getJson(`${BASE}/api/refresh/status`);
+  check('auto-refresh scheduler is active', refreshStatus.enabled === true, JSON.stringify(refreshStatus));
+
   const { body: cfg } = await getJson(`${BASE}/api/config`);
   check('/api/config returns install URL', typeof cfg.installUrl === 'string' && cfg.installUrl.startsWith('stremio://'));
+  check('multiple streaming providers are declared', (cfg.streaming?.providers?.length || 0) >= 3, JSON.stringify(cfg.streaming?.providers));
+  check('stream sources carry episode bingeGroup hints', streams.every((s) => s.behaviorHints?.bingeGroup?.endsWith('-s1')), JSON.stringify(streams.slice(0, 2)));
   check('library is large (>=150 series)', (cfg.stats?.series || 0) >= 150, String(cfg.stats?.series));
   check('library spans Gulf + Arab countries', Object.keys(cfg.stats?.byCountry || {}).length >= 8, JSON.stringify(cfg.stats?.byCountry));
 } catch (err) {
