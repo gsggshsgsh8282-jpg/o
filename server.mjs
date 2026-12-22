@@ -19,6 +19,14 @@ import {
 } from './lib/library.mjs';
 import { resolveStreams, toStremioStream } from './lib/streams.mjs';
 import { resolveSubtitles } from './lib/subtitles.mjs';
+import { healthStats } from './lib/health.mjs';
+import {
+  getAutoRefreshStatus,
+  refreshNow,
+  startAutoRefresh,
+  trackEpisode,
+  trackItem,
+} from './lib/refresh.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT) || 3000;
@@ -56,7 +64,7 @@ app.get('/manifest.json', (req, res) => {
   const base = addonBase(req);
   const manifest = {
     id: 'org.appjet.arabic-series',
-    version: '1.1.0',
+    version: '1.2.0',
     name: 'المسلسلات العربية والخليجية',
     description:
       'مكتبة كبيرة من المسلسلات العربية والخليجية: سعودي، كويتي، إماراتي، مصري، سوري، لبناني وغيرها. تصنيفات حسب الدولة والنوع وسنة الإنتاج والشهرة، بحث بالعربية والإنجليزية، وروابط بث تعمل مع ترجمة عربية عند توفرها.',
@@ -127,6 +135,7 @@ app.get(
       res.status(404).json({ meta: null });
       return;
     }
+    trackItem(req.params[0]);
     res.setHeader('Cache-Control', 'public, max-age=600');
     res.json({ meta, cacheMaxAge: 3600 });
   })
@@ -152,9 +161,11 @@ app.get(
       res.json({ streams: [], cacheMaxAge: 600 });
       return;
     }
+    trackItem(item.id);
+    trackEpisode(item.id, season, episode);
     const streams = await resolveStreams(item, season, episode).catch(() => []);
     res.setHeader('Cache-Control', 'public, max-age=120');
-    res.json({ streams: streams.map(toStremioStream), cacheMaxAge: 300 });
+    res.json({ streams: streams.map(toStremioStream), cacheMaxAge: 120 });
   })
 );
 
@@ -176,7 +187,14 @@ app.get(
 /* ------------------------------------------------------------- UI/API layer */
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, series: stats.total, episodes: totalEpisodes(), catalogs: catalogs.length });
+  res.json({
+    ok: true,
+    series: stats.total,
+    episodes: totalEpisodes(),
+    catalogs: catalogs.length,
+    providers: ['dailymotion', 'youtube', 'internetarchive'],
+    autoRefreshEnabled: getAutoRefreshStatus().enabled,
+  });
 });
 
 app.get('/api/config', (req, res) => {
@@ -195,6 +213,16 @@ app.get('/api/config', (req, res) => {
     },
     generatedAt: new Date().toISOString(),
     catalogs: catalogMetaList(),
+    streaming: {
+      providers: [
+        { id: 'dailymotion', name: 'Dailymotion', type: 'HLS / MP4' },
+        { id: 'youtube', name: 'YouTube', type: 'Stremio ytId' },
+        { id: 'internetarchive', name: 'Internet Archive', type: 'MP4' },
+      ],
+      livenessChecks: true,
+      autoRefresh: getAutoRefreshStatus(),
+      health: healthStats(),
+    },
   });
 });
 
@@ -246,13 +274,28 @@ app.get(
     }
     const season = Math.max(1, parseInt(req.params.season, 10) || 1);
     const episode = Math.max(1, parseInt(req.params.episode, 10) || 1);
+    trackItem(item.id);
+    trackEpisode(item.id, season, episode);
     const [streams, subtitles] = await Promise.all([
       resolveStreams(item, season, episode).catch(() => []),
       resolveSubtitles(`${item.id}:${season}:${episode}`).catch(() => []),
     ]);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ season, episode, streams, subtitles });
   })
 );
+
+app.get('/api/refresh/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(getAutoRefreshStatus());
+});
+
+app.post('/api/refresh', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  refreshNow({ reason: 'manual' }).then((result) => {
+    res.json({ ...result, status: getAutoRefreshStatus() });
+  });
+});
 
 app.get('/api/subtitles/:id/:season/:episode', (req, res) => {
   const season = Math.max(1, parseInt(req.params.season, 10) || 1);
@@ -271,6 +314,7 @@ app.use((req, res) => {
 });
 
 app.listen(PORT, HOST, () => {
+  startAutoRefresh();
   console.log(
     `[server] Arabic series addon on http://${HOST}:${PORT} — ${stats.total} series, ${totalEpisodes()} episodes, ${catalogs.length} catalogs`
   );
